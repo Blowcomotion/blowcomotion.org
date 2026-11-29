@@ -160,16 +160,15 @@ class Command(BaseCommand):
                 if date_value:
                     # Handle datetime objects directly (local GO3 returns these)
                     if hasattr(date_value, 'date') and callable(getattr(date_value, 'date', None)):
-                        # It's a datetime object - use API date, convert time to Central
+                        # It's a datetime object - convert date and time to Central
                         from zoneinfo import ZoneInfo
                         dt = date_value
-                        # Use the date from the API as-is (don't shift across days)
-                        gig_date = dt.date()
                         # If naive datetime, assume UTC (GO3 stores times in UTC)
                         if dt.tzinfo is None:
                             dt = dt.replace(tzinfo=ZoneInfo("UTC"))
                         # Convert to Central timezone and strip tzinfo for TimeField
                         central_dt = dt.astimezone(ZoneInfo("America/Chicago"))
+                        gig_date = central_dt.date()
                         gig_time = central_dt.time().replace(tzinfo=None)
                     elif hasattr(date_value, 'year'):
                         # It's a date object (no time component, use as-is)
