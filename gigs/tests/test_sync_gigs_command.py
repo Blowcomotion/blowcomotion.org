@@ -446,3 +446,37 @@ class SyncGigsCommandTests(TestCase):
         self.assertIn('124', output)
         # Should also see summary of skipped gigs
         self.assertIn('Skipped 1 gigs with invalid dates', output)
+
+
+@override_settings(
+    GIGO_API_URL='http://test-api/api',
+    GIGO_API_KEY='test-key',
+    GIGO_BAND_NAME='TestBand'
+)
+@patch('gigs.management.commands.sync_gigs.make_gigo_api_request')
+class SyncGigsTimezoneTests(TestCase):
+    """The API sends UTC dates and times; cached gigs must land on the Central date."""
+
+    def _sync(self, mock_request, **gig):
+        mock_request.return_value = {'gigs': [{
+            'id': 1, 'title': 'Gig', 'gig_status': 'confirmed', 'band': 'TestBand', **gig,
+        }]}
+        call_command('sync_gigs', stdout=StringIO())
+        return CachedGig.objects.get(gig_id=1)
+
+    def test_evening_gig_after_utc_midnight_uses_central_date(self, mock_request):
+        # 7 p.m. CST on Dec 11 arrives from the API as Dec 12 01:00 UTC
+        gig = self._sync(mock_request, date='2027-12-12', set_time='01:00', call_time='00:30')
+        self.assertEqual(gig.date, datetime.date(2027, 12, 11))
+        self.assertEqual(gig.time, datetime.time(19, 0))
+
+    def test_daytime_gig_keeps_its_date(self, mock_request):
+        # 1 p.m. CDT on Jul 15 is 18:00 UTC the same day
+        gig = self._sync(mock_request, date='2027-07-15', call_time='18:00')
+        self.assertEqual(gig.date, datetime.date(2027, 7, 15))
+        self.assertEqual(gig.time, datetime.time(13, 0))
+
+    def test_gig_without_time_keeps_api_date(self, mock_request):
+        gig = self._sync(mock_request, date='2027-12-12')
+        self.assertEqual(gig.date, datetime.date(2027, 12, 12))
+        self.assertIsNone(gig.time)

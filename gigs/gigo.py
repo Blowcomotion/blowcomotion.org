@@ -16,9 +16,9 @@ def convert_utc_gig_to_central(gig):
     """
     Convert a gig's UTC date/time to US/Central timezone (handles CST/CDT automatically).
     
-    For display purposes, we use the API's date field but convert the time to local timezone.
-    This ensures that events are displayed on the date they're scheduled, even if timezone
-    conversion would technically put them on a different day.
+    The API's date and times are both UTC, so an evening Central gig arrives dated the
+    next day (7 p.m. CST on Dec 11 is '2026-12-12' '01:00'). The date is converted along
+    with the time.
     
     Args:
         gig: Dictionary containing gig data with 'date', 'set_time', and/or 'call_time' fields
@@ -26,7 +26,7 @@ def convert_utc_gig_to_central(gig):
         
     Returns:
         tuple: (date_str, local_datetime_obj) where:
-               - date_str: Date string from API (YYYY-MM-DD format)
+               - date_str: Central date (YYYY-MM-DD); the API date as-is when there is no time
                - local_datetime_obj: timezone-aware datetime object in Central Time (or None if no time available)
     """
     gig_date = gig.get('date', '')
@@ -47,9 +47,7 @@ def convert_utc_gig_to_central(gig):
             # Convert to US/Central timezone (auto-handles CST/CDT based on date)
             central_datetime = utc_datetime.astimezone(ZoneInfo("America/Chicago"))
             
-            # Use the API's date field as-is (don't adjust based on timezone conversion)
-            # This keeps events on their scheduled date regardless of timezone differences
-            return gig_date, central_datetime
+            return central_datetime.date().isoformat(), central_datetime
         except (ValueError, TypeError) as e:
             logger.warning(f"Failed to parse gig date/time: {gig_date} {time_str} - {e}")
             # If parsing fails, return original date with no time
