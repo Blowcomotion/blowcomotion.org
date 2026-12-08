@@ -1,5 +1,6 @@
 <div class="container hours-played-block py-5 text-center">
-    {% if value.headline %}<h2 class="pb-4">{{ value.headline }}</h2>{% endif %}
+    {% if value.headline %}<h2>{{ value.headline }}</h2>{% endif %}
+    <p class="pb-4">{% if value.days %}In the past {{ value.days }} day{{ value.days|pluralize }}{% else %}All time{% endif %}</p>
     <div class="row justify-content-center">
         {% if value.show_rehearsal_hours %}
             <div class="col-md-4 pb-3">

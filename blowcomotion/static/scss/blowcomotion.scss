@@ -68,6 +68,19 @@
     }
 }
 
+.hours-played-block {
+    h2, h3 {
+        font-family: "Rammetto One", sans-serif;
+        color: $blowco-purple;
+    }
+
+    p {
+        font-family: "Delius", cursive;
+        font-size: 1.5em;
+        color: $blowco-purple;
+    }
+}
+
 .countdown-wrapper {
     background-color: $blowco-translucent;
 }

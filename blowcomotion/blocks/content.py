@@ -432,6 +432,13 @@ class HoursPlayedBlock(blocks.StructBlock):
         min_value=0,
         help_text="Hours counted for a performance day with no cached gig set and end times.",
     )
+    days = blocks.IntegerBlock(
+        required=False,
+        default=30,
+        min_value=1,
+        max_value=36500,
+        help_text="Count only the last this many days. Leave blank for all time.",
+    )
     show_rehearsal_hours = blocks.BooleanBlock(required=False, default=True)
     show_performance_hours = blocks.BooleanBlock(required=False, default=True)
     show_total_hours = blocks.BooleanBlock(required=False, default=True)
@@ -440,7 +447,7 @@ class HoursPlayedBlock(blocks.StructBlock):
         from attendance.hours import hours_played
 
         context = super().get_context(value, parent_context)
-        args = (value["rehearsal_hours"], value["default_performance_hours"])
+        args = (value["rehearsal_hours"], value["default_performance_hours"], value["days"])
         context["hours"] = cache.get_or_set(f"hours_played_{args}", lambda: hours_played(*args), 3600)
         return context
 
@@ -448,6 +455,11 @@ class HoursPlayedBlock(blocks.StructBlock):
         icon = "time"
         template = "blocks/hours_played_block.html"
         label = "Hours Playing Music"
+        help_text = (
+            "Hours are calculated automatically from attendance records: each rehearsal day "
+            "counts the rehearsal hours below, and each performance day counts the set length "
+            "of the gig it matches in the gig calendar."
+        )
 
 
 class UpcomingPublicGigs(blocks.StructBlock):

@@ -9,7 +9,7 @@ from blowcomotion.models import AttendanceRecord, CachedGig
 TAGS = ("Rehearsal", "Performance")
 
 
-def attendance_events():
+def attendance_events(since=None):
     """Return ({rehearsal dates}, {performance date: [performance note entries]}).
 
     Notes hold ';'-joined entries such as 'Rehearsal', 'Performance: <gig title>'
@@ -18,7 +18,10 @@ def attendance_events():
     the default event type.
     """
     rehearsals, performances = set(), defaultdict(list)
-    for day, notes in AttendanceRecord.objects.values_list("date", "notes").distinct():
+    records = AttendanceRecord.objects.all()
+    if since:
+        records = records.filter(date__gte=since)
+    for day, notes in records.values_list("date", "notes").distinct():
         entries = [e.strip().removeprefix("Guest - ") for e in (notes or "").split(";")]
         tagged = [e for e in entries if e in TAGS or e.startswith(tuple(f"{t}: " for t in TAGS))]
         for entry in tagged:
@@ -46,11 +49,13 @@ def gig_hours(gig):
     return hours if 0 < hours <= MAX_GIG_HOURS else None
 
 
-def hours_played(rehearsal_hours, default_performance_hours):
+def hours_played(rehearsal_hours, default_performance_hours, days=None):
     """Total hours: each rehearsal date counts rehearsal_hours; each performance date
     counts the set length of that day's confirmed cached gigs (default_performance_hours
-    for a gig without times, or for a day with no cached gig)."""
-    rehearsals, performances = attendance_events()
+    for a gig without times, or for a day with no cached gig). days limits the count
+    to the last N days; None counts all time."""
+    since = datetime.date.today() - datetime.timedelta(days=days) if days else None
+    rehearsals, performances = attendance_events(since)
     gigs_by_date = defaultdict(list)
     for gig in CachedGig.objects.filter(
         date__in=performances,

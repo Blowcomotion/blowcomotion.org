@@ -80,6 +80,13 @@ class HoursPlayedTests(TestCase):
         self.gig(12, "18:00", "17:00")
         self.assertEqual(hours_played(2, 1.5)["performance_hours"], 1.5)
 
+    def test_days_limits_to_recent_attendance(self):
+        today = datetime.date.today()
+        AttendanceRecord.objects.create(date=today - datetime.timedelta(days=5), guest_name="G", notes="Guest - Rehearsal")
+        AttendanceRecord.objects.create(date=today - datetime.timedelta(days=45), guest_name="G", notes="Guest - Rehearsal")
+        self.assertEqual(hours_played(2, 1, days=30)["rehearsals"], 1)
+        self.assertEqual(hours_played(2, 1)["rehearsals"], 2)
+
     def test_block_renders_selected_totals(self):
         self.record(1, "Rehearsal")
         block = HoursPlayedBlock()
@@ -87,6 +94,7 @@ class HoursPlayedTests(TestCase):
             "headline": "Hours",
             "rehearsal_hours": 2,
             "default_performance_hours": 1,
+            "days": None,
             "show_rehearsal_hours": True,
             "show_performance_hours": False,
             "show_total_hours": True,
@@ -95,3 +103,9 @@ class HoursPlayedTests(TestCase):
         self.assertIn("rehearsal hours across 1 rehearsal", html)
         self.assertNotIn("performance hours", html)
         self.assertIn("total hours playing music", html)
+        self.assertIn("All time", html)
+
+    def test_block_defaults_to_past_30_days(self):
+        block = HoursPlayedBlock()
+        self.assertEqual(block.to_python({})["days"], 30)
+        self.assertIn("In the past 30 days", block.render(block.to_python({})))
