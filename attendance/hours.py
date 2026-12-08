@@ -6,19 +6,21 @@ from django.conf import settings
 
 from blowcomotion.models import AttendanceRecord, CachedGig
 
+TAGS = ("Rehearsal", "Performance")
+
 
 def attendance_events():
     """Return ({rehearsal dates}, {performance date: [performance note entries]}).
 
     Notes hold ';'-joined entries such as 'Rehearsal', 'Performance: <gig title>'
-    or 'Guest - Rehearsal'. Segments without one of those prefixes are free text
-    continuing the previous entry. A record with no tagged entry counts as rehearsal,
+    or 'Guest - Rehearsal'. Any other segment is free text from a note that contained
+    a semicolon. A record with no tagged entry counts as rehearsal,
     the default event type.
     """
     rehearsals, performances = set(), defaultdict(list)
     for day, notes in AttendanceRecord.objects.values_list("date", "notes").distinct():
         entries = [e.strip().removeprefix("Guest - ") for e in (notes or "").split(";")]
-        tagged = [e for e in entries if e.startswith(("Rehearsal", "Performance"))]
+        tagged = [e for e in entries if e in TAGS or e.startswith(tuple(f"{t}: " for t in TAGS))]
         for entry in tagged:
             if entry.startswith("Performance"):
                 performances[day].append(entry)
@@ -27,8 +29,12 @@ def attendance_events():
     return rehearsals, performances
 
 
+MAX_GIG_HOURS = 8
+
+
 def gig_hours(gig):
-    """Hours from the gig's set time to its end time, or None if either is missing."""
+    """Hours from the gig's set time to its end time, or None if either is missing
+    or the span is implausible (end before set, read as a near-24-hour wrap)."""
     raw = gig.raw_data or {}
     try:
         start = datetime.datetime.strptime(raw.get("set_time") or "", "%H:%M")
@@ -36,7 +42,8 @@ def gig_hours(gig):
     except (TypeError, ValueError):
         return None
     # .seconds wraps a set that crosses midnight into the next day
-    return (end - start).seconds / 3600 or None
+    hours = (end - start).seconds / 3600
+    return hours if 0 < hours <= MAX_GIG_HOURS else None
 
 
 def hours_played(rehearsal_hours, default_performance_hours):
@@ -57,7 +64,7 @@ def hours_played(rehearsal_hours, default_performance_hours):
         gigs = gigs_by_date[day]
         # Attendance names the gig played ('Performance: <title>'); when no title
         # matches, every confirmed gig that day counts.
-        played = [g for g in gigs if any(g.title in e for e in entries)] or gigs
+        played = [g for g in gigs if f"Performance: {g.title}" in entries] or gigs
         performance_total += sum(gig_hours(g) or default_performance_hours for g in played) or default_performance_hours
 
     rehearsal_total = len(rehearsals) * rehearsal_hours

@@ -63,10 +63,22 @@ class HoursPlayedTests(TestCase):
         self.gig(8, "20:00", "", gig_id=81)  # no end time: default hours
         self.assertEqual(hours_played(2, 1.5)["performance_hours"], 2.5)
 
-    def test_semicolon_in_free_text_is_not_a_rehearsal(self):
+    def test_semicolon_in_free_text_is_not_another_event(self):
         self.record(9, "Performance: Played; great crowd")
+        self.record(10, "Rehearsal: prep; Performance next week")
         hours = hours_played(2, 1)
-        self.assertEqual((hours["rehearsals"], hours["performances"]), (0, 1))
+        self.assertEqual((hours["rehearsals"], hours["performances"]), (1, 1))
+
+    def test_title_match_is_exact(self):
+        self.record(11, "Performance: Pride Parade")
+        self.gig(11, "16:00", "17:00", gig_id=110, title="Parade")
+        self.gig(11, "18:00", "21:00", gig_id=111, title="Pride Parade")
+        self.assertEqual(hours_played(2, 1)["performance_hours"], 3)
+
+    def test_end_before_set_uses_default(self):
+        self.record(12, "Performance")
+        self.gig(12, "18:00", "17:00")
+        self.assertEqual(hours_played(2, 1.5)["performance_hours"], 1.5)
 
     def test_block_renders_selected_totals(self):
         self.record(1, "Rehearsal")
