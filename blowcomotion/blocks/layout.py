@@ -4,6 +4,7 @@ from auction.blocks import AuctionBlock
 from blowcomotion.blocks.content import (
     AlignableRichtextBlock,
     ButtonBlock,
+    HoursPlayedBlock,
     ImageBlock,
     ImageCarouselBlock,
 )
@@ -81,6 +82,7 @@ class ColumnContentBlock(blocks.StreamBlock):
     join_band_form = JoinBandFormBlock(group="Forms")
     tshirt_request_form = TShirtRequestFormBlock(group="Forms")
     horizontal_rule = HorizontalRuleBlock()
+    hours_played = HoursPlayedBlock()
     image = ImageBlock()
     image_carousel = ImageCarouselBlock()
     rich_text = AlignableRichtextBlock()

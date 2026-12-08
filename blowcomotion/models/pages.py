@@ -47,6 +47,7 @@ class BlankCanvasPage(BasePage):
             ("full_width_image", blowcomotion_blocks.FullWidthImageBlock()),
             ("hero", blowcomotion_blocks.HeroBlock()),
             ("horizontal_rule", blowcomotion_blocks.HorizontalRuleBlock()),
+            ("hours_played", blowcomotion_blocks.HoursPlayedBlock()),
             ("image", blowcomotion_blocks.ImageBlock()),
             ("image_carousel", blowcomotion_blocks.ImageCarouselBlock()),
             ("join_band_form", blowcomotion_blocks.JoinBandFormBlock(group="Forms")),
