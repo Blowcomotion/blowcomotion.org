@@ -420,6 +420,36 @@ class MenuItem(blocks.StructBlock):
         return cleaned_data
 
 
+class HoursPlayedBlock(blocks.StructBlock):
+    headline = blocks.CharBlock(required=False, default="Hours Playing Music")
+    rehearsal_hours = blocks.FloatBlock(
+        default=2,
+        min_value=0,
+        help_text="Hours counted for each rehearsal day in the attendance records.",
+    )
+    default_performance_hours = blocks.FloatBlock(
+        default=1,
+        min_value=0,
+        help_text="Hours counted for a performance day with no cached gig set and end times.",
+    )
+    show_rehearsal_hours = blocks.BooleanBlock(required=False, default=True)
+    show_performance_hours = blocks.BooleanBlock(required=False, default=True)
+    show_total_hours = blocks.BooleanBlock(required=False, default=True)
+
+    def get_context(self, value, parent_context=None):
+        from attendance.hours import hours_played
+
+        context = super().get_context(value, parent_context)
+        args = (value["rehearsal_hours"], value["default_performance_hours"])
+        context["hours"] = cache.get_or_set(f"hours_played_{args}", lambda: hours_played(*args), 3600)
+        return context
+
+    class Meta:
+        icon = "time"
+        template = "blocks/hours_played_block.html"
+        label = "Hours Playing Music"
+
+
 class UpcomingPublicGigs(blocks.StructBlock):
     headline = blocks.CharBlock(
         required=False,

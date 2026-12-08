@@ -14,11 +14,12 @@ Cron example (run every hour):
     0 * * * * cd /path/to/project && /path/to/venv/bin/python manage.py sync_gigs >> /var/log/sync_gigs.log 2>&1
 """
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
+from attendance.hours import attendance_events
 from blowcomotion.models import CachedGig
 from gigs.gigo import convert_utc_gig_to_central, make_gigo_api_request
 
@@ -52,9 +53,6 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write(self.style.WARNING('DRY RUN - No changes will be saved'))
         
-        # Get today's date for filtering
-        today = date.today()
-        
         self.stdout.write('Fetching gigs from Gig-O-Matic API...')
         
         # Fetch all gigs from the API
@@ -84,28 +82,16 @@ class Command(BaseCommand):
             if filtered_count > 0:
                 self.stdout.write(f'Filtered to {len(gigs_list)} gigs for band "{band_name}" (excluded {filtered_count})')
         
-        # Filter out gigs before today's date and track invalid dates separately
-        future_gigs = []
-        past_gigs_count = 0
+        valid_gigs = []
         invalid_date_count = 0
         
         for gig in gigs_list:
             date_value = gig.get('date', '')
             try:
-                # Parse the date to check if it's today or in the future
-                if hasattr(date_value, 'date') and callable(getattr(date_value, 'date', None)):
-                    gig_date = date_value.date()
-                elif hasattr(date_value, 'year'):
-                    gig_date = date_value
-                else:
-                    gig_date = datetime.strptime(str(date_value)[:10], '%Y-%m-%d').date()
-                
-                if gig_date >= today:
-                    future_gigs.append(gig)
-                else:
-                    past_gigs_count += 1
-            except (ValueError, TypeError, AttributeError):
-                # If we can't parse the date, track as invalid
+                if not hasattr(date_value, 'year'):
+                    datetime.strptime(str(date_value)[:10], '%Y-%m-%d')
+                valid_gigs.append(gig)
+            except (ValueError, TypeError):
                 invalid_date_count += 1
                 if verbosity >= 2:
                     self.stdout.write(
@@ -114,26 +100,27 @@ class Command(BaseCommand):
                         )
                     )
         
-        gigs_list = future_gigs
+        gigs_list = valid_gigs
         
-        # Report filtering results
-        if past_gigs_count > 0:
-            self.stdout.write(f'Filtered out {past_gigs_count} past gigs (keeping {len(gigs_list)} current/future gigs)')
         if invalid_date_count > 0:
             self.stdout.write(
                 self.style.WARNING(f'Skipped {invalid_date_count} gigs with invalid dates')
             )
         
-        # Delete cached gigs before today's date
+        # Past gigs the band performed at (per attendance) are kept for the hours-played
+        # block; other gigs are dropped once past the grace period for late attendance.
+        prune_before = date.today() - timedelta(days=30)
+        _, performance_dates = attendance_events()
+        old_gigs = CachedGig.objects.filter(date__lt=prune_before).exclude(date__in=performance_dates)
         if dry_run:
-            old_gigs_count = CachedGig.objects.filter(date__lt=today).count()
+            old_gigs_count = old_gigs.count()
             if old_gigs_count > 0:
-                self.stdout.write(f'Would delete {old_gigs_count} cached gigs before {today}')
+                self.stdout.write(f'Would delete {old_gigs_count} cached gigs before {prune_before} with no performance attendance')
         else:
-            deleted_count, _ = CachedGig.objects.filter(date__lt=today).delete()
+            deleted_count, _ = old_gigs.delete()
             if deleted_count > 0:
-                self.stdout.write(f'Deleted {deleted_count} cached gigs before {today}')
-                logger.info(f'sync_gigs: Deleted {deleted_count} old cached gigs before {today}')
+                self.stdout.write(f'Deleted {deleted_count} cached gigs before {prune_before} with no performance attendance')
+                logger.info(f'sync_gigs: Deleted {deleted_count} old cached gigs')
         
         created_count = 0
         updated_count = 0
@@ -199,6 +186,9 @@ class Command(BaseCommand):
                             self.style.WARNING(f'Skipping gig {gig_id} with invalid date: {date_value}')
                         )
                     error_count += 1
+                    continue
+                
+                if gig_date < prune_before and gig_date not in performance_dates:
                     continue
                 
                 gig_data = {

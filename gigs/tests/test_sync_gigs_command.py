@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 
-from blowcomotion.models import CachedGig
+from blowcomotion.models import AttendanceRecord, CachedGig
 
 # Use a fixed future date for testing
 TEST_DATE = datetime.date(2027, 7, 15)
@@ -268,8 +268,8 @@ class SyncGigsCommandTests(TestCase):
         GIGO_BAND_NAME='TestBand'
     )
     @patch('gigs.management.commands.sync_gigs.make_gigo_api_request')
-    def test_sync_gigs_filters_past_gigs(self, mock_request):
-        """Test that sync filters out gigs before today's date."""
+    def test_sync_gigs_keeps_past_gigs(self, mock_request):
+        """Past gigs are cached too; the hours-played block needs their times."""
         past_date = datetime.date.today() - datetime.timedelta(days=7)
         
         # Mock API response with past and future gigs
@@ -299,13 +299,10 @@ class SyncGigsCommandTests(TestCase):
         out = StringIO()
         call_command('sync_gigs', stdout=out, verbosity=2)
         
-        # Verify only future gig was created
-        self.assertEqual(CachedGig.objects.count(), 1)
-        gig = CachedGig.objects.first()
-        self.assertEqual(gig.title, 'Future Concert')
-        
-        output = out.getvalue()
-        self.assertIn('Filtered out 1 past gigs', output)
+        self.assertEqual(
+            set(CachedGig.objects.values_list('title', flat=True)),
+            {'Past Concert', 'Future Concert'},
+        )
     
     @override_settings(
         GIGO_API_URL='http://test-api/api',
@@ -313,22 +310,15 @@ class SyncGigsCommandTests(TestCase):
         GIGO_BAND_NAME='TestBand'
     )
     @patch('gigs.management.commands.sync_gigs.make_gigo_api_request')
-    def test_sync_gigs_deletes_old_cached_gigs(self, mock_request):
-        """Test that sync deletes cached gigs before today's date."""
-        past_date = datetime.date.today() - datetime.timedelta(days=7)
-        
-        # Create old cached gig
+    def test_sync_gigs_keeps_old_cached_gigs(self, mock_request):
+        """Cached gigs the API no longer returns are not deleted."""
         CachedGig.objects.create(
             gig_id=999,
             title='Old Cached Concert',
-            date=past_date,
-            time=datetime.time(18, 0),
-            address='Old Venue',
+            date=datetime.date.today() - datetime.timedelta(days=7),
             gig_status='confirmed',
             band='TestBand',
         )
-        
-        # Mock API response with only future gigs
         mock_request.return_value = {
             'gigs': [
                 {
@@ -336,23 +326,16 @@ class SyncGigsCommandTests(TestCase):
                     'title': 'Future Concert',
                     'date': TEST_DATE.strftime('%Y-%m-%d'),
                     'call_time': '19:00',
-                    'address': 'Test Venue',
                     'gig_status': 'confirmed',
                     'band': 'TestBand',
                 },
             ]
         }
         
-        out = StringIO()
-        call_command('sync_gigs', stdout=out, verbosity=2)
+        call_command('sync_gigs', stdout=StringIO())
         
-        # Verify old gig was deleted and only future gig exists
-        self.assertEqual(CachedGig.objects.count(), 1)
-        gig = CachedGig.objects.first()
-        self.assertEqual(gig.title, 'Future Concert')
-        
-        output = out.getvalue()
-        self.assertIn('Deleted 1 cached gigs', output)
+        self.assertTrue(CachedGig.objects.filter(gig_id=999).exists())
+        self.assertEqual(CachedGig.objects.count(), 2)
     
     @override_settings(
         GIGO_API_URL='http://test-api/api',
@@ -360,44 +343,27 @@ class SyncGigsCommandTests(TestCase):
         GIGO_BAND_NAME='TestBand'
     )
     @patch('gigs.management.commands.sync_gigs.make_gigo_api_request')
-    def test_sync_gigs_dry_run_deletes_old_gigs(self, mock_request):
-        """Test that dry run reports old gigs that would be deleted."""
-        past_date = datetime.date.today() - datetime.timedelta(days=7)
-        
-        # Create old cached gig
-        CachedGig.objects.create(
-            gig_id=999,
-            title='Old Cached Concert',
-            date=past_date,
-            time=datetime.time(18, 0),
-            address='Old Venue',
-            gig_status='confirmed',
-            band='TestBand',
-        )
-        
-        # Mock API response
+    def test_sync_gigs_prunes_old_gigs_without_performance_attendance(self, mock_request):
+        """Gigs older than 30 days are dropped unless attendance shows a performance that day."""
+        played = datetime.date.today() - datetime.timedelta(days=60)
+        skipped = datetime.date.today() - datetime.timedelta(days=61)
+        AttendanceRecord.objects.create(date=played, guest_name='Guest', notes='Guest - Performance: Played')
+        AttendanceRecord.objects.create(date=skipped, guest_name='Guest', notes='Guest - Rehearsal')
+        CachedGig.objects.create(gig_id=1, title='Played', date=played, gig_status='confirmed', band='TestBand')
+        CachedGig.objects.create(gig_id=2, title='Skipped', date=skipped, gig_status='confirmed', band='TestBand')
         mock_request.return_value = {
             'gigs': [
-                {
-                    'id': 124,
-                    'title': 'Future Concert',
-                    'date': TEST_DATE.strftime('%Y-%m-%d'),
-                    'call_time': '19:00',
-                    'address': 'Test Venue',
-                    'gig_status': 'confirmed',
-                    'band': 'TestBand',
-                },
+                {'id': 3, 'title': 'Old From API', 'date': skipped.strftime('%Y-%m-%d'), 'gig_status': 'confirmed', 'band': 'TestBand'},
+                {'id': 4, 'title': 'Played From API', 'date': played.strftime('%Y-%m-%d'), 'gig_status': 'confirmed', 'band': 'TestBand'},
             ]
         }
         
-        out = StringIO()
-        call_command('sync_gigs', '--dry-run', stdout=out, verbosity=2)
+        call_command('sync_gigs', stdout=StringIO())
         
-        # Verify old gig was NOT deleted in dry run
-        self.assertEqual(CachedGig.objects.filter(gig_id=999).count(), 1)
-        
-        output = out.getvalue()
-        self.assertIn('Would delete 1 cached gigs', output)
+        self.assertEqual(
+            set(CachedGig.objects.values_list('title', flat=True)),
+            {'Played', 'Played From API'},
+        )
     
     @override_settings(
         GIGO_API_URL='http://test-api/api',
