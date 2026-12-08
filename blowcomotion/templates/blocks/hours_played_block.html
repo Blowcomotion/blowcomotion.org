@@ -5,19 +5,19 @@
         {% if value.show_rehearsal_hours %}
             <div class="col-md-4 pb-3">
                 <h3>{{ hours.rehearsal_hours|floatformat:"0g" }}</h3>
-                <p>rehearsal hours across {{ hours.rehearsals }} rehearsal{{ hours.rehearsals|pluralize }}</p>
+                <p>hours rehearsing<br>{{ hours.rehearsal_attendance|floatformat:"0g" }} attendance{{ hours.rehearsal_attendance|pluralize }} at {{ hours.rehearsals }} rehearsal{{ hours.rehearsals|pluralize }}</p>
             </div>
         {% endif %}
         {% if value.show_performance_hours %}
             <div class="col-md-4 pb-3">
                 <h3>{{ hours.performance_hours|floatformat:"0g" }}</h3>
-                <p>performance hours across {{ hours.performances }} performance{{ hours.performances|pluralize }}</p>
+                <p>hours performing<br>{{ hours.performance_attendance|floatformat:"0g" }} attendance{{ hours.performance_attendance|pluralize }} at {{ hours.performances }} performance{{ hours.performances|pluralize }}</p>
             </div>
         {% endif %}
         {% if value.show_total_hours %}
             <div class="col-md-4 pb-3">
                 <h3>{{ hours.total_hours|floatformat:"0g" }}</h3>
-                <p>total hours playing music</p>
+                <p>total hours playing music<br>{{ hours.total_attendance|floatformat:"0g" }} total attendance{{ hours.total_attendance|pluralize }}</p>
             </div>
         {% endif %}
     </div>

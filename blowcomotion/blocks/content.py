@@ -425,16 +425,16 @@ class HoursPlayedBlock(blocks.StructBlock):
     rehearsal_hours = blocks.FloatBlock(
         default=2,
         min_value=0,
-        help_text="Hours counted for each rehearsal day in the attendance records.",
+        help_text="Length of a rehearsal, counted for each person at it.",
     )
     default_performance_hours = blocks.FloatBlock(
         default=1,
         min_value=0,
-        help_text="Hours counted for a performance day with no cached gig set and end times.",
+        help_text="Length counted for each person at a performance whose gig has no set and end times.",
     )
     days = blocks.IntegerBlock(
         required=False,
-        default=30,
+        default=100,
         min_value=1,
         max_value=36500,
         help_text="Count only the last this many days. Leave blank for all time.",
@@ -448,7 +448,7 @@ class HoursPlayedBlock(blocks.StructBlock):
 
         context = super().get_context(value, parent_context)
         args = (value["rehearsal_hours"], value["default_performance_hours"], value["days"])
-        context["hours"] = cache.get_or_set(f"hours_played_{args}", lambda: hours_played(*args), 3600)
+        context["hours"] = cache.get_or_set(f"hours_played_people_{args}", lambda: hours_played(*args), 3600)
         return context
 
     class Meta:
@@ -456,9 +456,9 @@ class HoursPlayedBlock(blocks.StructBlock):
         template = "blocks/hours_played_block.html"
         label = "Hours Playing Music"
         help_text = (
-            "Hours are calculated automatically from attendance records: each rehearsal day "
-            "counts the rehearsal hours below, and each performance day counts the set length "
-            "of the gig it matches in the gig calendar."
+            "Calculated automatically from attendance records. Hours are person-hours: "
+            "each person at a rehearsal adds the rehearsal length below, and each person at a "
+            "performance adds the set length of the gig it matches in the gig calendar."
         )
 
 

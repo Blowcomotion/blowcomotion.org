@@ -26,7 +26,7 @@ class HoursPlayedTests(TestCase):
         )
 
     def test_counts_rehearsal_and_performance_days(self):
-        # Two sections submitting the same rehearsal count once.
+        # Three people at one rehearsal: one rehearsal, three attendances.
         self.record(1, "Rehearsal", member=0)
         self.record(1, "Rehearsal: sectionals", member=1)
         AttendanceRecord.objects.create(date=day(1), guest_name="Guest", notes="Guest - Rehearsal")
@@ -35,7 +35,7 @@ class HoursPlayedTests(TestCase):
         # A gig titled "Rehearsal ..." is still only a performance.
         self.record(3, "Performance: Dress Rehearsal Gala")
         self.gig(3, "23:30", "01:00")  # crosses midnight UTC: 1.5 h
-        # Same-day performance and rehearsal count as one of each; no cached gig uses the default.
+        # A same-day performance and rehearsal count once each; no cached gig uses the default.
         self.record(4, "Performance; Rehearsal")
         # Unconfirmed gig and missing times fall back to the default.
         self.record(5, "Performance")
@@ -47,15 +47,34 @@ class HoursPlayedTests(TestCase):
 
         self.assertEqual(hours["rehearsals"], 3)  # days 1, 2, 4
         self.assertEqual(hours["performances"], 4)  # days 3, 4, 5, 6
-        self.assertEqual(hours["rehearsal_hours"], 6)
+        self.assertEqual(hours["rehearsal_attendance"], 5)  # 3 + 1 + 1
+        self.assertEqual(hours["performance_attendance"], 4)
+        self.assertEqual(hours["total_attendance"], 9)
+        self.assertEqual(hours["rehearsal_hours"], 10)
         self.assertEqual(hours["performance_hours"], 1.5 + 1 + 1 + 1)
-        self.assertEqual(hours["total_hours"], 10.5)
+        self.assertEqual(hours["total_hours"], 14.5)
+
+    def test_performance_hours_multiply_by_attendees(self):
+        self.record(13, "Performance: Gig 13", member=0)
+        self.record(13, "Performance: Gig 13", member=1)
+        AttendanceRecord.objects.create(date=day(13), guest_name="Guest", notes="Guest - Performance: Gig 13")
+        self.gig(13, "18:00", "19:30")
+        hours = hours_played(2, 1)
+        self.assertEqual(hours["performance_attendance"], 3)
+        self.assertEqual(hours["performance_hours"], 4.5)
 
     def test_counts_only_the_gig_named_in_attendance(self):
         self.record(7, "Performance: Parade")
         self.gig(7, "16:00", "17:00", gig_id=70, title="Parade")
         self.gig(7, "20:00", "23:00", gig_id=71, title="Festival")
         self.assertEqual(hours_played(2, 1)["performance_hours"], 1)
+
+    def test_unnamed_attendee_gets_the_gig_others_named(self):
+        self.record(14, "Performance: Parade", member=0)
+        self.record(14, "Performance: warmup", member=1)
+        self.gig(14, "16:00", "17:00", gig_id=140, title="Parade")
+        self.gig(14, "20:00", "22:00", gig_id=141, title="Festival")
+        self.assertEqual(hours_played(2, 1)["performance_hours"], 2)
 
     def test_unnamed_performance_counts_every_gig_that_day(self):
         self.record(8, "Performance")
@@ -100,12 +119,12 @@ class HoursPlayedTests(TestCase):
             "show_total_hours": True,
         })
         html = block.render(value)
-        self.assertIn("rehearsal hours across 1 rehearsal", html)
-        self.assertNotIn("performance hours", html)
+        self.assertIn("hours rehearsing<br>1 attendance at 1 rehearsal", html)
+        self.assertNotIn("hours performing", html)
         self.assertIn("total hours playing music", html)
         self.assertIn("All time", html)
 
-    def test_block_defaults_to_past_30_days(self):
+    def test_block_defaults_to_past_100_days(self):
         block = HoursPlayedBlock()
-        self.assertEqual(block.to_python({})["days"], 30)
-        self.assertIn("In the past 30 days", block.render(block.to_python({})))
+        self.assertEqual(block.to_python({})["days"], 100)
+        self.assertIn("In the past 100 days", block.render(block.to_python({})))

@@ -1,6 +1,6 @@
 """Cumulative rehearsal and performance hours, from attendance cross-referenced with cached gigs."""
 import datetime
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from django.conf import settings
 
@@ -10,25 +10,25 @@ TAGS = ("Rehearsal", "Performance")
 
 
 def attendance_events(since=None):
-    """Return ({rehearsal dates}, {performance date: [performance note entries]}).
+    """Return ({rehearsal date: attendee count}, {performance date: [entries per attendee]}).
 
-    Notes hold ';'-joined entries such as 'Rehearsal', 'Performance: <gig title>'
-    or 'Guest - Rehearsal'. Any other segment is free text from a note that contained
-    a semicolon. A record with no tagged entry counts as rehearsal,
-    the default event type.
+    Each attendance record is one person (member or guest) on one date. Notes hold
+    ';'-joined entries such as 'Rehearsal', 'Performance: <gig title>' or
+    'Guest - Rehearsal'. Any other segment is free text from a note that contained
+    a semicolon. A record with no tagged entry counts as rehearsal, the default event type.
     """
-    rehearsals, performances = set(), defaultdict(list)
+    rehearsals, performances = Counter(), defaultdict(list)
     records = AttendanceRecord.objects.all()
     if since:
         records = records.filter(date__gte=since)
-    for day, notes in records.values_list("date", "notes").distinct():
+    for day, notes in records.values_list("date", "notes"):
         entries = [e.strip().removeprefix("Guest - ") for e in (notes or "").split(";")]
         tagged = [e for e in entries if e in TAGS or e.startswith(tuple(f"{t}: " for t in TAGS))]
-        for entry in tagged:
-            if entry.startswith("Performance"):
-                performances[day].append(entry)
-        if not tagged or any(e.startswith("Rehearsal") for e in tagged):
-            rehearsals.add(day)
+        performed = [e for e in tagged if e.startswith("Performance")]
+        if performed:
+            performances[day].append(performed)
+        if not tagged or len(performed) < len(tagged):
+            rehearsals[day] += 1
     return rehearsals, performances
 
 
@@ -50,8 +50,10 @@ def gig_hours(gig):
 
 
 def hours_played(rehearsal_hours, default_performance_hours, days=None):
-    """Total hours: each rehearsal date counts rehearsal_hours; each performance date
-    counts the set length of that day's confirmed cached gigs (default_performance_hours
+    """Cumulative person-hours: each rehearsal attendance counts rehearsal_hours; each
+    performance attendance counts the set length of the confirmed cached gig it names;
+    one naming no gig gets the gigs others named that day, or every confirmed gig
+    that day when nobody named one (default_performance_hours
     for a gig without times, or for a day with no cached gig). days limits the count
     to the last N days; None counts all time."""
     since = datetime.date.today() - datetime.timedelta(days=days) if days else None
@@ -65,17 +67,22 @@ def hours_played(rehearsal_hours, default_performance_hours, days=None):
         gigs_by_date[gig.date].append(gig)
 
     performance_total = 0
-    for day, entries in performances.items():
+    for day, attendees in performances.items():
         gigs = gigs_by_date[day]
-        # Attendance names the gig played ('Performance: <title>'); when no title
-        # matches, every confirmed gig that day counts.
-        played = [g for g in gigs if f"Performance: {g.title}" in entries] or gigs
-        performance_total += sum(gig_hours(g) or default_performance_hours for g in played) or default_performance_hours
+        named = [g for g in gigs if any(f"Performance: {g.title}" in entries for entries in attendees)]
+        for entries in attendees:
+            played = [g for g in gigs if f"Performance: {g.title}" in entries] or named or gigs
+            performance_total += sum(gig_hours(g) or default_performance_hours for g in played) or default_performance_hours
 
-    rehearsal_total = len(rehearsals) * rehearsal_hours
+    rehearsal_attendance = sum(rehearsals.values())
+    performance_attendance = sum(len(a) for a in performances.values())
+    rehearsal_total = rehearsal_attendance * rehearsal_hours
     return {
         "rehearsals": len(rehearsals),
         "performances": len(performances),
+        "rehearsal_attendance": rehearsal_attendance,
+        "performance_attendance": performance_attendance,
+        "total_attendance": rehearsal_attendance + performance_attendance,
         "rehearsal_hours": rehearsal_total,
         "performance_hours": performance_total,
         "total_hours": rehearsal_total + performance_total,
