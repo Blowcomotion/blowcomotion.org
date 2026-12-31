@@ -20,6 +20,7 @@ from blowcomotion.views import admin_tool_usage_dashboard, dump_data, fetch_embe
 from charts.views import export_charts_csv
 from gigs.views import sync_gigs_admin
 from instruments.views import (
+    export_equipment_csv,
     export_library_instruments_csv,
     instrument_library_available,
     instrument_library_gallery,
@@ -114,6 +115,13 @@ def register_admin_urls():
         path("export_attendance/", export_attendance_csv, name="export_attendance"),
         path("export_charts/", export_charts_csv, name="export_charts"),
         path("export_library_instruments/", export_library_instruments_csv, name="export_library_instruments"),
+        path(
+            "export_rented_instruments/",
+            export_library_instruments_csv,
+            {"rented_only": True},
+            name="export_rented_instruments",
+        ),
+        path("export_equipment/", export_equipment_csv, name="export_equipment"),
         path("embeds/fetch/", fetch_embed_data, name="fetch_embed_data"),
         path(
             "instrument-library/rented/",
@@ -167,6 +175,10 @@ def register_management_menu_item():
         PermissionMenuItem('Export Charts CSV', reverse('export_charts'), icon_name='doc-full-inverse',
                             permission='blowcomotion.access_real_data_exports'),
         PermissionMenuItem('Export Library Instruments CSV', reverse('export_library_instruments'), icon_name='french-horn',
+                            permission='blowcomotion.access_real_data_exports'),
+        PermissionMenuItem('Export Rented Instruments CSV', reverse('export_rented_instruments'), icon_name='french-horn',
+                            permission='blowcomotion.access_real_data_exports'),
+        PermissionMenuItem('Export Equipment CSV', reverse('export_equipment'), icon_name='folder-open-inverse',
                             permission='blowcomotion.access_real_data_exports'),
     ])
 

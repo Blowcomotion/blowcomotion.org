@@ -1,8 +1,11 @@
 import csv
 import os
+from urllib.parse import urljoin
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 
+from blowcomotion.csv_utils import csv_safe_row
 from blowcomotion.models import LibraryInstrument
 
 
@@ -16,17 +19,30 @@ class Command(BaseCommand):
             default="library_instruments_export.csv",
             help="Destination path for the exported CSV (default: ./library_instruments_export.csv)",
         )
+        parser.add_argument(
+            "--rented-only",
+            action="store_true",
+            help="Export only rented instruments, with renter contact details and photo links.",
+        )
+        parser.add_argument(
+            "--base-url",
+            default=settings.WAGTAILADMIN_BASE_URL,
+            help="Site address used to build photo links (default: WAGTAILADMIN_BASE_URL)",
+        )
 
     def handle(self, *args, **options):
         output_path = options["output_path"]
+        rented_only = options["rented_only"]
 
         directory = os.path.dirname(os.path.abspath(output_path)) or "."
         os.makedirs(directory, exist_ok=True)
 
         instruments = LibraryInstrument.objects.all().select_related(
-            'instrument', 'member', 'storage_location'
+            'instrument', 'member__user', 'storage_location'
         ).order_by('instrument__name', 'serial_number')
-        
+        if rented_only:
+            instruments = instruments.filter(status=LibraryInstrument.STATUS_RENTED).prefetch_related('photos__image')
+
         if not instruments.exists():
             self.stdout.write(self.style.WARNING("No library instruments found to export."))
 
@@ -51,6 +67,8 @@ class Command(BaseCommand):
             "created_at",
             "updated_at",
         ]
+        if rented_only:
+            headers += ["member_email", "member_phone", "photo_urls"]
 
         with open(output_path, "w", newline="", encoding="utf-8") as csvfile:
             writer = csv.writer(csvfile)
@@ -79,7 +97,14 @@ class Command(BaseCommand):
                     instrument.created_at.isoformat() if instrument.created_at else "",
                     instrument.updated_at.isoformat() if instrument.updated_at else "",
                 ]
-                writer.writerow(row)
+                if rented_only:
+                    member = instrument.member
+                    row += [member.email, member.phone] if member else ["", ""]
+                    row.append("\n".join(
+                        urljoin(options["base_url"], photo.image.file.url)
+                        for photo in instrument.photos.all()
+                    ))
+                writer.writerow(csv_safe_row(row))
                 row_count += 1
 
         self.stdout.write(

@@ -76,6 +76,21 @@ class InstrumentLibraryGalleryTests(TestCase):
         self.assertContains(response, "Create New")
         self.assertContains(response, reverse('wagtailsnippets_blowcomotion_libraryinstrument:add'))
 
+    def test_export_links_require_export_permission(self):
+        links = [
+            f'href="{reverse(name)}"'
+            for name in ('export_library_instruments', 'export_rented_instruments', 'export_equipment')
+        ]
+        self.client.login(username='librarian', password='pw')
+        response = self.client.get(reverse('instrument_library_gallery'))
+        for link in links:
+            self.assertNotContains(response, link)
+
+        self.librarian.user_permissions.add(Permission.objects.get(codename='access_real_data_exports'))
+        response = self.client.get(reverse('instrument_library_gallery'))
+        for link in links:
+            self.assertContains(response, link)
+
     def test_no_photo_placeholder(self):
         instrument = make_instrument()
         make_library_instrument(instrument, serial="SN99999")
