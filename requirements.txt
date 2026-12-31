@@ -1,19 +1,19 @@
-argon2-cffi
-google-api-python-client
-mutagen
-Django==6.0.8
-requests
-django-axes
-django-compressor==4.6.0
+argon2-cffi==25.1.0
+google-api-python-client==2.204.1
+mutagen==1.48.1
+# Django 6.1 needs MySQL 8.4; production runs MySQL 8.0
+Django==6.0.11
+requests==2.34.2
+django-axes==9.1.1
+django-compressor==4.7.0
 django-libsass==0.9
 django-livereload-server==0.5.1
-django-ratelimit
+django-ratelimit==4.1.0
 queryish==0.3
-wagtail==8.1
+wagtail==8.1.1
 wagtailmedia==0.19.1
-# Fork only loosens the wagtail<8.0 pin; return to PyPI once coderedcorp/wagtail-seo#84 ships
-wagtail-seo @ git+https://github.com/Blowcomotion/wagtail-seo.git@0c7af09feb67d651ac5173864b282299f1f5d6c5
+wagtail-seo==3.2.0
 wagtailtwbsicons==1.0.1
-twilio==9.10.9
-anthropic==2.6.0
-pydantic==2.14.3
+twilio==9.14.1
+anthropic==2.25.0
+pydantic==2.14.4
