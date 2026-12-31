@@ -33,6 +33,7 @@ class ExportEquipmentViewTests(TestCase):
         canopy = Equipment.objects.create(
             name='Canopy',
             quantity=2,
+            status=Equipment.STATUS_NEEDS_REPAIR,
             notes='=1+1',
             member=Member.objects.create(first_name='Ada', last_name='Lovelace'),
             acquisition_cost=Decimal('0.00'),
@@ -53,6 +54,8 @@ class ExportEquipmentViewTests(TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['name'], 'Canopy')
         self.assertEqual(rows[0]['quantity'], '2')
+        self.assertEqual(rows[0]['status'], 'Needs Repair')
+        self.assertNotIn('status_display', rows[0])
         self.assertEqual(rows[0]['notes'], "'=1+1")
         self.assertEqual(rows[0]['member_name'], 'Ada Lovelace')
         self.assertEqual(rows[0]['acquisition_cost'], '0.00')
