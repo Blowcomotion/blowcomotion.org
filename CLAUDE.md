@@ -5,24 +5,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-# Run dev server
-python manage.py runserver
-
-# Run all tests
-python manage.py test
-
-# Run a single test module
-python manage.py test members.tests.test_member_auth_views
-
 # Check / fix import sorting (runs automatically on commit via pre-commit hook)
 isort --check-only blowcomotion/ --diff
 isort blowcomotion/
 
-# Create / apply migrations
-python manage.py makemigrations
-python manage.py migrate
-
-# Collect static (required after any CSS/JS change; production uses ManifestStaticFilesStorage)
+# Collect static (production deploys only — not needed in local dev; production uses ManifestStaticFilesStorage)
 python manage.py collectstatic --noinput
 ```
 
@@ -46,24 +33,9 @@ python manage.py collectstatic --noinput
 
 **Public form pipeline:** All public-facing form submissions (contact, join band, booking, donate, feedback, member signup) POST to a single `/process-form/` endpoint handled by `process_form()` in `views.py`. The form type is identified by a hidden `form_type` field.
 
-**Member portal** is a separate set of views in `members/views.py` with its own URLs in `members/urls.py`, mounted at `/member/`. It uses Django's built-in auth views as base classes.
-
 **Attendance and birthdays** are protected by role-based access: `@login_required` plus `@permission_required('blowcomotion.add_attendancerecord', ...)` or `@permission_required('blowcomotion.view_attendancerecord', ...)` (granted via the Attendance Taker role). This replaced the old shared HTTP Basic Auth password scheme.
 
-**StreamField blocks** are defined in the `blowcomotion/blocks/` package (`layout.py`, `content.py`, `forms.py`, `media.py`, re-exported from `blowcomotion/blocks/__init__.py`) and rendered by templates in `templates/blocks/`. New page content types are added as blocks on `BlankCanvasPage`.
-
-**GigoGig integration:** `CachedGig` is a DB table that stores gig data synced from the API (persists until next sync). The `gigs_for_date` view adds a second layer via Django's `cache` (600s TTL) on top of DB queries. Configured via `GIGO_API_URL` / `GIGO_API_KEY` / `GIGO_BAND_ID` in `local.py`.
-
-**Patreon validation:** After an instrument rental request is submitted, `instruments/patreon.py` paginates the Patreon API v2 campaign member list to check whether the submitter's email has an active Patreon pledge. The result is stored on `InstrumentRentalRequestSubmission.patreon_validated` (None = not checked, True = active, False = not found / inactive) and included in the manager notification email. Requires in `local.py`:
-- `PATREON_ACCESS_TOKEN` — creator access token (must have `campaigns.members` and `campaigns.members[email]` scopes)
-- `PATREON_CAMPAIGN_ID` — numeric campaign ID
-
-If either setting is absent the check is skipped silently (field stays None).
-
 **Form triage (Claude API):** After a public form (contact, join, booking, donate, feedback) is saved, `blowcomotion/triage.py` asks Claude Haiku on a background thread to flag likely spam, summarize the request, extract booking details (date, venue, budget, event type), list `CachedGig` rows on the requested date, and draft a reply grounded in the live text of the FAQ page plus the form's own page (`CONTEXT_PAGES` in `triage.py`, looked up by slug, public pages only). The result is appended to the admin notification email (subject prefixed `[Likely spam]` when flagged); the submitter now gets a separate copy without it. Requires `ANTHROPIC_API_KEY` in `local.py`; absent → the admin email sends without triage. On timeout, bad key, or refusal the admin email still sends, with a one-line "triage unavailable" note.
-
-**Auction app:** `auction/` is a new-domain app that owns its own `models.py` and `migrations/` (per the hybrid-layout exception). Public bidding views (guest identity via signed per-auction cookie, member identity via login) live in `auction/views.py`; bid/close/promote business logic in `auction/services.py` (all winning-state mutations go through `select_for_update` there); email/SMS notifications in `auction/notifications.py`; the inbound Twilio SMS bidding webhook (`/auction/sms/`, validates `X-Twilio-Signature`, fails closed in production) in `auction/sms.py`. The `AuctionBlock` StreamField block renders a 60s-polled live grid on `BlankCanvasPage`. Access to the Wagtail snippet admin and the `/auction/manage/` dashboard is granted via the Auctioneer role (`setup_roles`). Twilio settings in `local.py` are optional — `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`; absent → SMS is skipped, email still sends. Ops: run `close_auction_items` hourly (cron) — page views also lazily close expired items — and point the Twilio number's inbound webhook at `https://<host>/auction/sms/`.
-
 ## reCAPTCHA — required on every public form
 
 **Every form that accepts public POST submissions must:**
