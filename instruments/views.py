@@ -1,3 +1,4 @@
+import csv
 import logging
 import os
 import tempfile
@@ -18,6 +19,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
+from blowcomotion.csv_utils import csv_safe_row
 from blowcomotion.models import (
     Equipment,
     Instrument,
@@ -201,7 +203,7 @@ def instrument_library_gallery(request):
     )
 
 
-def export_library_instruments_csv(request):
+def export_library_instruments_csv(request, rented_only=False):
     if not request.user.has_perm('blowcomotion.access_real_data_exports'):
         logger.warning("Unauthorized access attempt to export library instruments by user %s", request.user.username)
         return JsonResponse({'error': 'You do not have permission to access this feature'}, status=403)
@@ -215,6 +217,8 @@ def export_library_instruments_csv(request):
         call_command(
             'export_library_instruments_to_csv',
             output_path=temp_path,
+            rented_only=rented_only,
+            base_url=request.build_absolute_uri('/'),
             stdout=StringIO(),
         )
 
@@ -226,7 +230,8 @@ def export_library_instruments_csv(request):
             csv_data = csv_file.read()
 
         timestamp = timezone.now().strftime('%Y%m%d-%H%M%S')
-        filename = f'library_instruments_export_{timestamp}.csv'
+        prefix = 'rented' if rented_only else 'library'
+        filename = f'{prefix}_instruments_export_{timestamp}.csv'
         response = HttpResponse(csv_data, content_type='text/csv')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         logger.info("Library instrument export completed successfully by user %s", request.user.username)
@@ -236,6 +241,62 @@ def export_library_instruments_csv(request):
             os.remove(temp_path)
         except OSError:
             logger.warning("Temporary file %s could not be removed after library instrument export", temp_path)
+
+
+def export_equipment_csv(request):
+    if not request.user.has_perm('blowcomotion.access_real_data_exports'):
+        logger.warning("Unauthorized access attempt to export equipment by user %s", request.user.username)
+        return JsonResponse({'error': 'You do not have permission to access this feature'}, status=403)
+
+    timestamp = timezone.now().strftime('%Y%m%d-%H%M%S')
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = f'attachment; filename="equipment_export_{timestamp}.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow([
+        'id',
+        'name',
+        'serial_number',
+        'quantity',
+        'status',
+        'status_display',
+        'member_id',
+        'member_name',
+        'storage_location_id',
+        'storage_location_name',
+        'acquisition_cost',
+        'current_value',
+        'replacement_cost',
+        'notes',
+        'photo_urls',
+        'created_at',
+        'updated_at',
+    ])
+    equipment = Equipment.objects.select_related('member__user', 'storage_location').prefetch_related('photos__image')
+    for item in equipment:
+        writer.writerow(csv_safe_row([
+            item.id,
+            item.name,
+            item.serial_number,
+            item.quantity,
+            item.status,
+            item.get_status_display(),
+            item.member_id,
+            item.member.full_name if item.member else '',
+            item.storage_location_id,
+            item.storage_location.name if item.storage_location else '',
+            item.acquisition_cost,
+            item.current_value,
+            item.replacement_cost,
+            item.notes,
+            # CSV cells can't embed images, so link to the originals, one per line.
+            '\n'.join(request.build_absolute_uri(photo.image.file.url) for photo in item.photos.all()),
+            item.created_at.isoformat(),
+            item.updated_at.isoformat(),
+        ]))
+
+    logger.info("Equipment export completed successfully by user %s", request.user.username)
+    return response
 
 
 # ── Rental Request Admin Views ──────────────────────────────────────────────────

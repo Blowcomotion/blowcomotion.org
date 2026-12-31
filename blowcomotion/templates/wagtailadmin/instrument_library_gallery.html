@@ -11,6 +11,13 @@
         <a href="{% url 'wagtailsnippets_blowcomotion_equipment:add' %}" class="button bicolor button--icon"><span class="icon-wrapper"><svg class="icon icon-plus icon" aria-hidden="true"><use href="#icon-plus"></use></svg></span>Create New Equipment</a>
     </p>
     {% endif %}
+    {% if perms.blowcomotion.access_real_data_exports %}
+    <p>
+        <a href="{% url 'export_library_instruments' %}" class="button button-secondary bicolor button--icon"><span class="icon-wrapper"><svg class="icon icon-download icon" aria-hidden="true"><use href="#icon-download"></use></svg></span>Export Library Instruments CSV</a>
+        <a href="{% url 'export_rented_instruments' %}" class="button button-secondary bicolor button--icon"><span class="icon-wrapper"><svg class="icon icon-download icon" aria-hidden="true"><use href="#icon-download"></use></svg></span>Export Rented Instruments CSV</a>
+        <a href="{% url 'export_equipment' %}" class="button button-secondary bicolor button--icon"><span class="icon-wrapper"><svg class="icon icon-download icon" aria-hidden="true"><use href="#icon-download"></use></svg></span>Export Equipment CSV</a>
+    </p>
+    {% endif %}
 
     <style>
         .instrument-gallery-filters {

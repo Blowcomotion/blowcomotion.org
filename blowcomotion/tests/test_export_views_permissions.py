@@ -12,6 +12,8 @@ EXPORT_URL_NAMES = [
     'export_attendance',
     'export_charts',
     'export_library_instruments',
+    'export_rented_instruments',
+    'export_equipment',
 ]
 
 
